@@ -1,0 +1,454 @@
+{
+ "request": "Create a business proposal for offering an AI-powered customer support chatbot to a mid-sized online retail company.",
+ "steps": [
+  {
+   "at": 0.0,
+   "kind": "event",
+   "payload": "Prepared sample started — no AI model is running"
+  },
+  {
+   "at": 0.6,
+   "kind": "todos",
+   "payload": [
+    {
+     "content": "Decide the document type and audience",
+     "status": "in_progress"
+    },
+    {
+     "content": "List assumptions and missing details",
+     "status": "pending"
+    },
+    {
+     "content": "Write the six sections",
+     "status": "pending"
+    },
+    {
+     "content": "Create the Word document",
+     "status": "pending"
+    }
+   ]
+  },
+  {
+   "at": 1.8,
+   "kind": "todos",
+   "payload": [
+    {
+     "content": "Decide the document type and audience",
+     "status": "completed"
+    },
+    {
+     "content": "List assumptions and missing details",
+     "status": "in_progress"
+    },
+    {
+     "content": "Write the six sections",
+     "status": "pending"
+    },
+    {
+     "content": "Create the Word document",
+     "status": "pending"
+    }
+   ]
+  },
+  {
+   "at": 3.0,
+   "kind": "todos",
+   "payload": [
+    {
+     "content": "Decide the document type and audience",
+     "status": "completed"
+    },
+    {
+     "content": "List assumptions and missing details",
+     "status": "completed"
+    },
+    {
+     "content": "Write the six sections",
+     "status": "in_progress"
+    },
+    {
+     "content": "Create the Word document",
+     "status": "pending"
+    }
+   ]
+  },
+  {
+   "at": 3.2,
+   "kind": "stream",
+   "payload": "Proposal: AI Customer Support "
+  },
+  {
+   "at": 3.3,
+   "kind": "stream",
+   "payload": "Assistant\n\nSummary\n[Client nam"
+  },
+  {
+   "at": 3.4,
+   "kind": "stream",
+   "payload": "e] receives many repeat questi"
+  },
+  {
+   "at": 3.5,
+   "kind": "stream",
+   "payload": "ons about orders, deliveries a"
+  },
+  {
+   "at": 3.6,
+   "kind": "stream",
+   "payload": "nd returns. This proposal desc"
+  },
+  {
+   "at": 3.7,
+   "kind": "stream",
+   "payload": "ribes an AI support assistant "
+  },
+  {
+   "at": 3.8,
+   "kind": "stream",
+   "payload": "that answers those questions a"
+  },
+  {
+   "at": 3.9,
+   "kind": "stream",
+   "payload": "t any hour and passes everythi"
+  },
+  {
+   "at": 4.0,
+   "kind": "stream",
+   "payload": "ng else to the support team wi"
+  },
+  {
+   "at": 4.1,
+   "kind": "stream",
+   "payload": "th the full conversation attac"
+  },
+  {
+   "at": 4.2,
+   "kind": "stream",
+   "payload": "hed.\nWe suggest starting with "
+  },
+  {
+   "at": 4.3,
+   "kind": "stream",
+   "payload": "a small pilot on one channel, "
+  },
+  {
+   "at": 4.4,
+   "kind": "stream",
+   "payload": "so the results can be measured"
+  },
+  {
+   "at": 4.5,
+   "kind": "stream",
+   "payload": " before a wider rollout.\n\nWhat"
+  },
+  {
+   "at": 4.6,
+   "kind": "stream",
+   "payload": " the assistant will do\nThe fir"
+  },
+  {
+   "at": 4.7,
+   "kind": "stream",
+   "payload": "st version covers the requests"
+  },
+  {
+   "at": 4.8,
+   "kind": "stream",
+   "payload": " that are frequent and low in "
+  },
+  {
+   "at": 4.9,
+   "kind": "stream",
+   "payload": "risk:\n• Report order status an"
+  },
+  {
+   "at": 5.0,
+   "kind": "stream",
+   "payload": "d expected delivery dates\n• Ex"
+  },
+  {
+   "at": 5.1,
+   "kind": "stream",
+   "payload": "plain the return and refund po"
+  },
+  {
+   "at": 5.2,
+   "kind": "stream",
+   "payload": "licy, and start a return\n• Ans"
+  },
+  {
+   "at": 5.3,
+   "kind": "stream",
+   "payload": "wer product questions from the"
+  },
+  {
+   "at": 5.4,
+   "kind": "stream",
+   "payload": " existing catalogue\n• Hand ove"
+  },
+  {
+   "at": 5.5,
+   "kind": "stream",
+   "payload": "r to a person on request, or w"
+  },
+  {
+   "at": 5.6,
+   "kind": "stream",
+   "payload": "henever it is not confident\n\nP"
+  },
+  {
+   "at": 5.7,
+   "kind": "stream",
+   "payload": "lan and timeline\nWork starts o"
+  },
+  {
+   "at": 5.8,
+   "kind": "stream",
+   "payload": "n [Start date] and runs in thr"
+  },
+  {
+   "at": 5.9,
+   "kind": "stream",
+   "payload": "ee phases:\n• Phase 1: review p"
+  },
+  {
+   "at": 6.0,
+   "kind": "stream",
+   "payload": "ast tickets and agree on the q"
+  },
+  {
+   "at": 6.1,
+   "kind": "stream",
+   "payload": "uestions to cover, 2 weeks (sa"
+  },
+  {
+   "at": 6.2,
+   "kind": "stream",
+   "payload": "mple figure)\n• Phase 2: build,"
+  },
+  {
+   "at": 6.3,
+   "kind": "stream",
+   "payload": " connect to the shop system an"
+  },
+  {
+   "at": 6.4,
+   "kind": "stream",
+   "payload": "d test with staff, 4 weeks (sa"
+  },
+  {
+   "at": 6.5,
+   "kind": "stream",
+   "payload": "mple figure)\n• Phase 3: pilot "
+  },
+  {
+   "at": 6.6,
+   "kind": "stream",
+   "payload": "with a share of visitors, then"
+  },
+  {
+   "at": 6.7,
+   "kind": "stream",
+   "payload": " review the results, 4 weeks ("
+  },
+  {
+   "at": 6.8,
+   "kind": "stream",
+   "payload": "sample figure)\n\nExpected resul"
+  },
+  {
+   "at": 6.9,
+   "kind": "stream",
+   "payload": "ts\nThe pilot is a success if t"
+  },
+  {
+   "at": 7.0,
+   "kind": "stream",
+   "payload": "he assistant resolves 40% (sam"
+  },
+  {
+   "at": 7.1,
+   "kind": "stream",
+   "payload": "ple figure) of repeat question"
+  },
+  {
+   "at": 7.2,
+   "kind": "stream",
+   "payload": "s without staff help and custo"
+  },
+  {
+   "at": 7.3,
+   "kind": "stream",
+   "payload": "mer satisfaction does not fall"
+  },
+  {
+   "at": 7.4,
+   "kind": "stream",
+   "payload": ". Both are measured against a "
+  },
+  {
+   "at": 7.5,
+   "kind": "stream",
+   "payload": "baseline taken before launch.\n"
+  },
+  {
+   "at": 7.6,
+   "kind": "stream",
+   "payload": "\nRisks and how we handle them\n"
+  },
+  {
+   "at": 7.7,
+   "kind": "stream",
+   "payload": "• Wrong answers: the assistant"
+  },
+  {
+   "at": 7.8,
+   "kind": "stream",
+   "payload": " only uses approved content an"
+  },
+  {
+   "at": 7.9,
+   "kind": "stream",
+   "payload": "d says when it does not know\n•"
+  },
+  {
+   "at": 8.0,
+   "kind": "stream",
+   "payload": " Privacy: it reads the order d"
+  },
+  {
+   "at": 8.1,
+   "kind": "stream",
+   "payload": "ata it needs and stores no pay"
+  },
+  {
+   "at": 8.2,
+   "kind": "stream",
+   "payload": "ment details\n• Low use: the en"
+  },
+  {
+   "at": 8.3,
+   "kind": "stream",
+   "payload": "try point and wording are test"
+  },
+  {
+   "at": 8.4,
+   "kind": "stream",
+   "payload": "ed during the pilot\n\nInvestmen"
+  },
+  {
+   "at": 8.5,
+   "kind": "stream",
+   "payload": "t and next steps\nThe fixed pri"
+  },
+  {
+   "at": 8.6,
+   "kind": "stream",
+   "payload": "ce for the pilot is [Pilot pri"
+  },
+  {
+   "at": 8.7,
+   "kind": "stream",
+   "payload": "ce]. Running costs depend on t"
+  },
+  {
+   "at": 8.8,
+   "kind": "stream",
+   "payload": "he number of conversations and"
+  },
+  {
+   "at": 8.9,
+   "kind": "stream",
+   "payload": " are reported monthly.\nTo go a"
+  },
+  {
+   "at": 9.0,
+   "kind": "stream",
+   "payload": "head, please confirm the pilot"
+  },
+  {
+   "at": 9.1,
+   "kind": "stream",
+   "payload": " channel and name a contact in"
+  },
+  {
+   "at": 9.2,
+   "kind": "stream",
+   "payload": " the support team."
+  },
+  {
+   "at": 9.3,
+   "kind": "todos",
+   "payload": [
+    {
+     "content": "Decide the document type and audience",
+     "status": "completed"
+    },
+    {
+     "content": "List assumptions and missing details",
+     "status": "completed"
+    },
+    {
+     "content": "Write the six sections",
+     "status": "completed"
+    },
+    {
+     "content": "Create the Word document",
+     "status": "in_progress"
+    }
+   ]
+  },
+  {
+   "at": 9.5,
+   "kind": "event",
+   "payload": "Calling tool: save_word_document"
+  },
+  {
+   "at": 10.3,
+   "kind": "todos",
+   "payload": [
+    {
+     "content": "Decide the document type and audience",
+     "status": "completed"
+    },
+    {
+     "content": "List assumptions and missing details",
+     "status": "completed"
+    },
+    {
+     "content": "Write the six sections",
+     "status": "completed"
+    },
+    {
+     "content": "Create the Word document",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "at": 10.3,
+   "kind": "event",
+   "payload": "Sample finished"
+  }
+ ],
+ "result": {
+  "filename": "docsmith-sample-proposal.docx",
+  "title": "Proposal: AI Customer Support Assistant",
+  "document_type": "Business Proposal",
+  "assumptions": [
+   "The client is a mid-sized online retailer that already offers email and chat support.",
+   "Order and delivery data can be read from the existing shop system.",
+   "Figures marked as sample figures are illustrations and must be replaced with real data."
+  ],
+  "placeholders": [
+   "[Client name]",
+   "[Start date]",
+   "[Pilot price]",
+   "[Ticket volume]"
+  ],
+  "has_sample_figures": true,
+  "summary": "A six-section proposal with a phased pilot. Missing details are left as highlighted placeholders instead of being made up.",
+  "download_url": "/sample/docsmith-sample-proposal.docx"
+ }
+}
