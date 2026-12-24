@@ -1,43 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import {
+  createJob, downloadHref, fetchCatalog, fetchSample, followJob, newJob, sampleAt, wakeServer,
+  type Catalog, type Job, type SampleRun, type Todo,
+} from "./api";
+import { forgetKeys, isRemembering, loadKeys, rememberKeys } from "./apiKeys";
 
-/* ---------------------------------------------------------------- types */
+type ServerState = "checking" | "waking" | "ready" | "down";
 
-type ModelInfo = { id: string; name: string; free: boolean };
-type Catalog = Record<string, ModelInfo[]>;
-type Todo = { content: string; status: "pending" | "in_progress" | "completed" };
-type JobEvent = { at: number; text: string };
-type JobResult = {
-  filename: string;
-  title: string;
-  document_type: string;
-  assumptions: string[];
-  summary: string;
-  download_url: string;
-  partial?: boolean;
-};
-type Job = {
-  id: string;
-  provider: string;
-  model: string;
-  status: "queued" | "running" | "completed" | "failed";
-  todos: Todo[];
-  events: JobEvent[];
-  stream_text: string;
-  result: JobResult | null;
-  error: string | null;
-  error_type: "rate_limit" | "auth" | "unknown" | null;
-  elapsed_seconds: number;
-};
-
+// Models are not listed here: they come from GET /api/models (app/providers.py).
 const PROVIDERS = [
   { id: "groq", label: "Groq", hint: "Free tier · fastest inference", keyUrl: "console.groq.com/keys" },
   { id: "openrouter", label: "OpenRouter", hint: "Free + paid · 300+ models", keyUrl: "openrouter.ai/keys" },
-  { id: "openai", label: "OpenAI", hint: "Paid · GPT-4o family", keyUrl: "platform.openai.com/api-keys" },
+  { id: "openai", label: "OpenAI", hint: "Paid · GPT-6 family", keyUrl: "platform.openai.com/api-keys" },
   { id: "anthropic", label: "Anthropic", hint: "Paid · Claude family", keyUrl: "console.anthropic.com" },
 ] as const;
 
-const SAMPLES = [
+const EXAMPLES = [
   {
     tag: "Standard",
     text: "Create a business proposal for offering an AI-powered customer support chatbot to a mid-sized online retail company.",
@@ -49,11 +28,6 @@ const SAMPLES = [
 ];
 
 /* ------------------------------------------------------------- helpers */
-
-// Set VITE_API_URL when the frontend (Vercel) and backend (Render) are
-// deployed separately. Left blank, calls stay relative — used for local dev
-// (Vite proxy) and the fallback where FastAPI serves the built frontend itself.
-const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
 const spring = { type: "spring", stiffness: 320, damping: 28 } as const;
 
@@ -68,15 +42,6 @@ function cleanDraft(raw: string): string {
     .replace(/\\t/g, "  ")
     .replace(/\\"/g, '"')
     .replace(/\\\\/g, "\\");
-}
-
-const downloadHref = (url: string) => `${API_BASE}${url}`;
-
-function useLocalStorage(key: string, initial: string) {
-  const [value, setValue] = useState(() => localStorage.getItem(key) ?? initial);
-  useEffect(() => setValue(localStorage.getItem(key) ?? initial), [key]); // reload when key changes
-  useEffect(() => localStorage.setItem(key, value), [key, value]);
-  return [value, setValue] as const;
 }
 
 /* ------------------------------------------------------ small widgets */
@@ -129,20 +94,62 @@ function TodoList({ todos }: { todos: Todo[] }) {
   );
 }
 
+function ServerNotice({ state, onRetry }: { state: "waking" | "down"; onRetry: () => void }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <motion.div role="status" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring}
+      className="card mb-6 flex flex-wrap items-center gap-4 border-brass-400/40 px-5 py-4">
+      {state === "waking" ? (
+        <>
+          <StatusIcon status="in_progress" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-brass-300">Waking up the server… <span className="font-mono text-xs font-normal text-white/50">{seconds}s</span></p>
+            <p className="mt-0.5 text-xs leading-5 text-white/60">
+              It sleeps when nobody is using it and usually needs about 90 seconds to start. This page connects by itself. You can watch the sample run while you wait.
+            </p>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full bg-brass-400 transition-[width] duration-1000 ease-linear" style={{ width: `${Math.min(95, (seconds / 90) * 95)}%` }} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-red-300">The server is not responding</p>
+            <p className="mt-0.5 text-xs leading-5 text-white/60">It did not start in time. Try again, or watch the sample run, which works without the server.</p>
+          </div>
+          <button onClick={onRetry}
+            className="rounded-lg border border-brass-400/50 px-4 py-2 text-sm font-semibold text-brass-300 transition hover:bg-brass-400/10">
+            Try again
+          </button>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
 /* ------------------------------------------------------------- the app */
 
 export default function App() {
+  const [server, setServer] = useState<ServerState>("checking");
   const [catalog, setCatalog] = useState<Catalog>({});
   const [provider, setProvider] = useState<(typeof PROVIDERS)[number]["id"]>("groq");
-  const [model, setModel] = useState("");
+  const [chosenModel, setModel] = useState("");
   const [freeOnly, setFreeOnly] = useState(true);
   const [search, setSearch] = useState("");
-  const [apiKey, setApiKey] = useLocalStorage(`agent-key-${provider}`, "");
+  const [keys, setKeys] = useState(loadKeys);
+  const [remember, setRemember] = useState(isRemembering);
   const [request, setRequest] = useState("");
   const [job, setJob] = useState<Job | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-  const pollRef = useRef<number | null>(null);
+  const runRef = useRef<AbortController | null>(null); // the run or sample on screen
+  const sampleRef = useRef<{ run: SampleRun; startedAt: number } | null>(null);
   const keyInputRef = useRef<HTMLInputElement | null>(null);
   const draftRef = useRef<HTMLDivElement | null>(null);
 
@@ -157,12 +164,32 @@ export default function App() {
     keyInputRef.current?.focus();
   };
 
-  useEffect(() => {
-    fetch(`${API_BASE}/api/models`)
-      .then((r) => r.json())
-      .then((d) => setCatalog(d.providers))
-      .catch(() => setFormError("Could not load model catalog — is the backend running?"));
+  const connect = useCallback(async () => {
+    const awake = await wakeServer(() => setServer("waking"));
+    if (!awake) {
+      setServer("down");
+      return false;
+    }
+    try {
+      setCatalog(await fetchCatalog());
+      setServer("ready");
+      return true;
+    } catch {
+      setServer("down");
+      return false;
+    }
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state changes only after the server answers
+    void connect();
+    return () => runRef.current?.abort();
+  }, [connect]);
+
+  const retry = () => {
+    setServer("waking");
+    void connect();
+  };
 
   const models = useMemo(() => {
     let list = catalog[provider] ?? [];
@@ -173,47 +200,78 @@ export default function App() {
     return list;
   }, [catalog, provider, freeOnly, search]);
 
-  useEffect(() => {
-    if (models.length && !models.some((m) => m.id === model)) setModel(models[0].id);
-  }, [models, model]);
+  // the catalog lists each provider's default model first
+  const model = models.some((m) => m.id === chosenModel) ? chosenModel : models[0]?.id ?? "";
+  const apiKey = keys[provider] ?? "";
+
+  const changeKey = (value: string) => {
+    const next = { ...keys, [provider]: value };
+    setKeys(next);
+    if (remember) rememberKeys(next);
+  };
+
+  const changeRemember = (on: boolean) => {
+    setRemember(on);
+    if (on) rememberKeys(keys);
+    else forgetKeys();
+  };
 
   const running = job !== null && (job.status === "queued" || job.status === "running");
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current !== null) { window.clearInterval(pollRef.current); pollRef.current = null; }
-  }, []);
+  /** Stop following whatever is on screen and take over the activity panel. */
+  const takeOver = () => {
+    runRef.current?.abort();
+    runRef.current = new AbortController();
+    setFormError("");
+    setJob(null);
+    return runRef.current.signal;
+  };
 
   const submit = async () => {
     setFormError("");
     if (request.trim().length < 10) return setFormError("Describe the document you need (at least 10 characters).");
     if (apiKey.trim().length < 8) return setFormError("Paste your API key for the selected provider.");
+    const signal = takeOver();
     setSubmitting(true);
-    setJob(null);
-    stopPolling();
     try {
-      const res = await fetch(`${API_BASE}/agent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: request.trim(), provider, model, api_key: apiKey.trim() }),
-      });
-      if (!res.ok) {
-        const detail = await res.json().catch(() => null);
-        throw new Error(typeof detail?.detail === "string" ? detail.detail : `Request failed (${res.status})`);
-      }
-      const { job_id } = await res.json();
-      pollRef.current = window.setInterval(async () => {
-        const j: Job = await (await fetch(`${API_BASE}/api/jobs/${job_id}`)).json();
-        setJob(j);
-        if (j.status === "completed" || j.status === "failed") stopPolling();
-      }, 800);
+      // the server may have gone back to sleep while the page was open
+      if (!(await connect()) || signal.aborted) return;
+      const id = await createJob({ request: request.trim(), provider, model, api_key: apiKey.trim() });
+      if (signal.aborted) return;
+      setJob(newJob({ id, provider, model }));
+      void followJob(id, signal, setJob, () =>
+        setJob((j) => j && {
+          ...j, status: "failed", error_type: "lost",
+          error: "The server restarted or the connection dropped, so this run and its document are gone.",
+        }));
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Something went wrong.");
+      if (!signal.aborted) setFormError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  useEffect(() => stopPolling, [stopPolling]);
+  const playSample = async () => {
+    const signal = takeOver();
+    try {
+      const run = await fetchSample();
+      if (signal.aborted) return;
+      const playing = { run, startedAt: performance.now() };
+      sampleRef.current = playing;
+      const timer = window.setInterval(() => {
+        const next = sampleAt(run, (performance.now() - playing.startedAt) / 1000);
+        setJob(next);
+        if (next.status === "completed") window.clearInterval(timer);
+      }, 100);
+      signal.addEventListener("abort", () => window.clearInterval(timer));
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : "Could not load the sample.");
+    }
+  };
+
+  const skipSample = () => {
+    if (sampleRef.current) sampleRef.current.startedAt = -Infinity;
+  };
 
   const providerMeta = PROVIDERS.find((p) => p.id === provider)!;
 
@@ -232,9 +290,13 @@ export default function App() {
           </p>
         </div>
         <div className="card px-4 py-2.5 text-xs text-white/50">
-          Bring your own key · keys stay in your browser &amp; one request
+          Bring your own key · used for one run, never stored on the server
         </div>
       </motion.header>
+
+      <AnimatePresence>
+        {(server === "waking" || server === "down") && <ServerNotice key={server} state={server} onRetry={retry} />}
+      </AnimatePresence>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         {/* ------------------------------------------------ config panel */}
@@ -265,36 +327,43 @@ export default function App() {
                 </button>
                 Free models only
               </label>
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search e.g. nemotron…"
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search e.g. nemotron…" aria-label="Search models"
                 className="field flex-1 px-3 py-1.5 text-xs text-white placeholder-white/30" />
             </div>
           )}
 
-          <label className="mb-1 block text-xs font-medium text-white/60">Model</label>
-          <select value={model} onChange={(e) => setModel(e.target.value)}
+          <label htmlFor="model" className="mb-1 block text-xs font-medium text-white/60">Model</label>
+          <select id="model" value={model} onChange={(e) => setModel(e.target.value)}
             className="field mb-4 w-full px-3 py-2.5 text-sm">
             {models.map((m) => (
               <option key={m.id} value={m.id}>{m.free ? "🟢 " : ""}{m.name}{m.name !== m.id ? ` — ${m.id}` : ""}</option>
             ))}
-            {models.length === 0 && <option>Loading models…</option>}
+            {models.length === 0 && (
+              <option value="">{server === "ready" ? "No matching models" : server === "down" ? "Server not available" : "Loading models…"}</option>
+            )}
           </select>
 
-          <label className="mb-1 block text-xs font-medium text-white/60">
+          <label htmlFor="api-key" className="mb-1 block text-xs font-medium text-white/60">
             {providerMeta.label} API key <span className="text-white/35">· get one at {providerMeta.keyUrl}</span>
           </label>
-          <input ref={keyInputRef} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-…"
-            className="field mb-6 w-full px-3 py-2.5 font-mono text-sm text-white placeholder-white/30" />
+          <input id="api-key" ref={keyInputRef} type="password" autoComplete="off" value={apiKey} onChange={(e) => changeKey(e.target.value)} placeholder="sk-…"
+            className="field w-full px-3 py-2.5 font-mono text-sm text-white placeholder-white/30" />
+
+          <label className="mb-6 mt-2 flex cursor-pointer items-center gap-2 text-xs text-white/60">
+            <input type="checkbox" checked={remember} onChange={(e) => changeRemember(e.target.checked)} className="h-3.5 w-3.5 accent-brass-400" />
+            Remember on this device <span className="text-white/35">· saved in this browser; avoid on shared computers</span>
+          </label>
 
           <h2 className="mb-3 font-display text-lg font-semibold">2 · Describe the document</h2>
-          <textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={5}
+          <textarea value={request} onChange={(e) => setRequest(e.target.value)} rows={5} maxLength={4000} aria-label="Describe the document"
             placeholder="e.g. Draft meeting minutes for yesterday's product sync covering roadmap slips and hiring…"
             className="field w-full resize-none px-3 py-2.5 text-sm leading-6 text-white placeholder-white/30" />
 
           <div className="mt-3 flex flex-wrap gap-2">
-            {SAMPLES.map((s) => (
+            {EXAMPLES.map((s) => (
               <button key={s.tag} onClick={() => setRequest(s.text)}
                 className="rounded-full border border-white/12 bg-white/[0.03] px-3 py-1 text-[11px] text-white/60 transition hover:border-brass-400/60 hover:text-brass-300">
-                {s.tag} sample
+                {s.tag} example
               </button>
             ))}
           </div>
@@ -307,10 +376,21 @@ export default function App() {
           </AnimatePresence>
 
           <motion.button whileTap={{ scale: 0.98 }} whileHover={{ y: -1 }} onClick={submit}
-            disabled={submitting || running}
+            disabled={submitting || (running && !job.sample) || (server !== "ready" && !submitting)}
             className="mt-5 w-full rounded-xl bg-gradient-to-r from-brass-500 to-brass-400 px-4 py-3 text-sm font-semibold text-ink-950 shadow-[0_8px_30px_rgba(201,162,75,0.25)] transition disabled:cursor-not-allowed disabled:opacity-50">
-            {running ? "Agent is working…" : submitting ? "Starting…" : "Run the agent →"}
+            {submitting ? "Starting…"
+              : running && !job.sample ? "Agent is working…"
+              : server === "ready" ? "Run the agent →"
+              : server === "down" ? "Server not available"
+              : "Waiting for the server…"}
           </motion.button>
+          <p className="mt-3 text-center text-xs text-white/45">
+            No API key?{" "}
+            <button onClick={playSample} disabled={submitting || (running && !job.sample)}
+              className="font-semibold text-brass-300 underline-offset-4 hover:underline disabled:opacity-50">
+              Watch a sample run
+            </button>
+          </p>
         </motion.section>
 
         {/* ------------------------------------------------ activity panel */}
@@ -323,7 +403,7 @@ export default function App() {
                 job.status === "completed" ? "bg-sea-400/15 text-sea-400"
                 : job.status === "failed" ? "bg-red-500/15 text-red-400"
                 : "bg-brass-400/15 text-brass-300"}`}>
-                {job.status} · {job.elapsed_seconds}s
+                {job.sample ? "sample · " : ""}{job.status} · {job.elapsed_seconds}s
               </span>
             )}
           </div>
@@ -335,16 +415,37 @@ export default function App() {
               <p className="max-w-xs text-sm text-white/45">
                 The agent's self-generated task list, tool calls and the finished document will appear here.
               </p>
+              <button onClick={playSample} disabled={submitting}
+                className="mt-6 inline-flex items-center gap-2 rounded-lg border border-brass-400/50 px-4 py-2.5 text-sm font-semibold text-brass-300 transition hover:bg-brass-400/10 disabled:opacity-50">
+                Watch a sample run
+              </button>
+              <p className="mt-2 max-w-xs text-xs leading-5 text-white/40">
+                No API key needed. It replays a prepared example, not a live AI run, and gives you a real Word file.
+              </p>
             </div>
           )}
 
           {job && (
             <div className="flex flex-1 flex-col gap-5 overflow-hidden">
+              {job.sample && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-brass-400/50 bg-brass-400/[0.06] px-4 py-3">
+                  <p className="min-w-0 flex-1 text-xs leading-5 text-white/65">
+                    <span className="font-semibold text-brass-300">Prepared sample, not a live AI run.</span>{" "}
+                    The steps and text were written by hand. The Word file is made by the same code as real runs.
+                  </p>
+                  {running && (
+                    <button onClick={skipSample} className="rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/70 transition hover:bg-white/10">
+                      Skip to result
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div>
-                <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">Task plan — written by the agent</p>
+                <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">Task plan{job.sample ? "" : " — written by the agent"}</p>
                 {job.todos.length > 0
                   ? <TodoList todos={job.todos} />
-                  : <p className="text-sm text-white/40">Waiting for the agent to write its plan…</p>}
+                  : <p className="text-sm text-white/40">{job.sample ? "Starting the sample…" : job.status === "queued" ? "Waiting for a free slot on the server…" : "Waiting for the agent to write its plan…"}</p>}
               </div>
 
               {job.stream_text && (
@@ -404,7 +505,7 @@ export default function App() {
                         )}
                         <div className="mt-4 flex flex-wrap gap-2">
                           {job.result && (
-                            <a href={downloadHref(job.result.download_url)}
+                            <a href={downloadHref(job)}
                               className="inline-flex items-center gap-2 rounded-lg bg-brass-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110">
                               <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
                                 <path d="M8 2v8m0 0l-3-3m3 3l3-3M3 13h10" strokeLinecap="round" strokeLinejoin="round" />
@@ -427,17 +528,22 @@ export default function App() {
                   <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                     className="rounded-xl border border-red-500/30 bg-red-500/10 p-4">
                     <p className="mb-1 text-sm font-semibold text-red-300">
-                      {job.error_type === "auth" ? "API key rejected" : "The run failed"}
+                      {job.error_type === "auth" ? "API key rejected"
+                        : job.error_type === "model_unavailable" ? "This model is not available"
+                        : job.error_type === "lost" ? "Lost contact with this run"
+                        : "The run failed"}
                     </p>
                     <p className="font-mono text-xs leading-5 text-red-200/70">{job.error}</p>
                     <p className="mt-2 text-xs text-white/50">
                       {job.error_type === "auth"
-                        ? `The ${job.provider} key you pasted was not accepted — double-check it and try again. Keys are never stored.`
-                        : "Check your API key and model choice, then try again — nothing was stored."}
+                        ? `The ${job.provider} key you pasted was not accepted — double-check it and try again. Keys are never stored on the server.`
+                        : job.error_type === "model_unavailable" ? "Pick another model in the list on the left, then run it again."
+                        : job.error_type === "lost" ? "Run it again to get a new document."
+                        : "Check your API key and model choice, then try again."}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {job.result && (
-                        <a href={downloadHref(job.result.download_url)}
+                        <a href={downloadHref(job)}
                           className="inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/15">
                           Download partial draft (.docx)
                         </a>
@@ -460,18 +566,29 @@ export default function App() {
                     <p className="mt-2 text-sm leading-6 text-white/65">{job.result.summary}</p>
                     {job.result.assumptions.length > 0 && (
                       <div className="mt-3">
-                        <p className="mb-1 text-xs font-semibold text-white/50">Assumptions the agent made</p>
+                        <p className="mb-1 text-xs font-semibold text-white/50">{job.sample ? "Assumptions" : "Assumptions the agent made"}</p>
                         <ul className="list-disc space-y-0.5 pl-5 text-xs text-white/55">
                           {job.result.assumptions.map((a, i) => <li key={i}>{a}</li>)}
                         </ul>
                       </div>
                     )}
-                    <a href={downloadHref(job.result.download_url)}
+                    {job.result.placeholders.length > 0 && (
+                      <div className="mt-3">
+                        <p className="mb-1 text-xs font-semibold text-brass-300">Details for you to fill in</p>
+                        <p className="text-xs leading-5 text-white/55">{job.result.placeholders.join(" · ")}</p>
+                      </div>
+                    )}
+                    <p className="mt-3 text-xs leading-5 text-white/45">
+                      {job.result.has_sample_figures && "Numbers marked (sample figure) are illustrations: replace them with real ones. "}
+                      {!job.sample && "This is an AI-generated draft, so check every fact and figure before you use it. "}
+                      {job.result.expires_in_minutes && `The file is deleted after ${job.result.expires_in_minutes} minutes.`}
+                    </p>
+                    <a href={downloadHref(job)}
                       className="mt-4 inline-flex items-center gap-2 rounded-lg bg-sea-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:brightness-110">
                       <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
                         <path d="M8 2v8m0 0l-3-3m3 3l3-3M3 13h10" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      Download .docx
+                      Download {job.sample ? "sample " : ""}.docx
                     </a>
                   </motion.div>
                 )}
@@ -482,7 +599,7 @@ export default function App() {
       </div>
 
       <footer className="mt-10 text-center font-mono text-[11px] text-white/30">
-        FastAPI · LangChain Deep Agents · python-docx — your API key is sent only with your request and never persisted server-side
+        FastAPI · LangChain Deep Agents · python-docx — your API key is sent only with your request and never stored on the server
       </footer>
     </div>
   );
