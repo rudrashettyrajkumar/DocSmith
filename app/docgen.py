@@ -6,7 +6,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
-from docx.shared import Pt, RGBColor
+from docx.shared import Inches, Pt, RGBColor
 from docx.text.paragraph import Paragraph
 
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "outputs"
@@ -124,5 +124,10 @@ def build_docx(ctx: dict, path: Path) -> None:
             row = table.add_row().cells
             row[0].text = str(i)
             _add_marked_text(row[1].paragraphs[0], fact)
+        # Word reads the cell widths, other programs the column widths
+        for column, width in zip(table.columns, (Inches(0.5), Inches(5.5)), strict=True):
+            column.width = width
+            for cell in column.cells:
+                cell.width = width
 
     doc.save(path)
