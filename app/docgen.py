@@ -5,17 +5,56 @@ from datetime import date
 from pathlib import Path
 
 from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
 from docx.shared import Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "outputs"
 ACCENT = RGBColor(0x1F, 0x4E, 0x79)  # corporate dark blue
 GREY = RGBColor(0x59, 0x59, 0x59)
 
+AI_NOTICE = "AI-generated draft. Check every fact and figure before you use it."
+HIGHLIGHT_NOTICE = "Highlighted text marks details you need to fill in and sample figures you need to replace."
+
+# "[Client name]" but not a "[1]" style reference
+_PLACEHOLDER = re.compile(r"\[[A-Za-z][^\[\]\n]{1,80}\]")
+_SAMPLE_FIGURE = re.compile(r"\(sample figures?\)", re.IGNORECASE)
+_MARKED = re.compile(f"({_PLACEHOLDER.pattern}|{_SAMPLE_FIGURE.pattern})", re.IGNORECASE)
+
 
 def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return slug[:60] or "document"
+
+
+def document_filename(title: str) -> str:
+    """The name the user sees on download (never used as a path on the server)."""
+    return f"{_slugify(title)}-{date.today():%Y%m%d}.docx"
+
+
+def _all_text(ctx: dict) -> str:
+    parts = [ctx["title"], ctx["audience"], *ctx.get("assumptions", [])]
+    for section in ctx.get("sections", []):
+        parts += [section["heading"], *section.get("paragraphs", []), *section.get("bullets", [])]
+    return "\n".join([*parts, *ctx.get("facts", [])])
+
+
+def find_placeholders(ctx: dict) -> list[str]:
+    """Unique [placeholders] in reading order — what the user still has to supply."""
+    return list(dict.fromkeys(_PLACEHOLDER.findall(_all_text(ctx))))
+
+
+def has_sample_figures(ctx: dict) -> bool:
+    return bool(_SAMPLE_FIGURE.search(_all_text(ctx)))
+
+
+def _add_marked_text(paragraph: Paragraph, text: str) -> None:
+    """Add text, highlighting placeholders and sample figures so nobody misses them."""
+    for i, part in enumerate(_MARKED.split(text)):
+        if part:
+            run = paragraph.add_run(part)
+            if i % 2:  # re.split puts the captured matches at odd positions
+                run.font.highlight_color = WD_COLOR_INDEX.YELLOW
 
 
 def _style_headings(doc: Document) -> None:
@@ -25,11 +64,14 @@ def _style_headings(doc: Document) -> None:
         style.font.size = Pt(size)
 
 
-def build_docx(ctx: dict) -> str:
+def build_docx(ctx: dict, path: Path) -> None:
     """Render the agent's context (title, assumptions, sections) into a .docx."""
-    OUTPUT_DIR.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     doc = Document()
     _style_headings(doc)
+    doc.core_properties.title = ctx["title"][:255]
+    doc.core_properties.author = "Docsmith"
+    doc.core_properties.comments = ctx.get("notice", AI_NOTICE)
 
     # --- cover block
     title = doc.add_paragraph()
@@ -47,9 +89,12 @@ def build_docx(ctx: dict) -> str:
     run.font.size = Pt(10)
     run.font.color.rgb = GREY
 
+    notice = ctx.get("notice", AI_NOTICE)
+    if find_placeholders(ctx) or has_sample_figures(ctx):
+        notice = f"{notice} {HIGHLIGHT_NOTICE}"
     meta = doc.add_paragraph()
     meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = meta.add_run("Prepared automatically by the Autonomous Document Agent")
+    run = meta.add_run(notice)
     run.font.size = Pt(9)
     run.font.italic = True
     run.font.color.rgb = GREY
@@ -58,15 +103,15 @@ def build_docx(ctx: dict) -> str:
     if ctx.get("assumptions"):
         doc.add_heading("Assumptions", level=2)
         for assumption in ctx["assumptions"]:
-            doc.add_paragraph(assumption, style="List Bullet")
+            _add_marked_text(doc.add_paragraph(style="List Bullet"), assumption)
 
     # --- body sections
     for section in ctx.get("sections", []):
         doc.add_heading(section["heading"], level=1)
         for paragraph in section.get("paragraphs", []):
-            doc.add_paragraph(paragraph)
+            _add_marked_text(doc.add_paragraph(), paragraph)
         for bullet in section.get("bullets", []):
-            doc.add_paragraph(bullet, style="List Bullet")
+            _add_marked_text(doc.add_paragraph(style="List Bullet"), bullet)
 
     # --- supporting data table
     if ctx.get("facts"):
@@ -77,8 +122,7 @@ def build_docx(ctx: dict) -> str:
         header[0].text, header[1].text = "#", "Data point"
         for i, fact in enumerate(ctx["facts"], start=1):
             row = table.add_row().cells
-            row[0].text, row[1].text = str(i), fact
+            row[0].text = str(i)
+            _add_marked_text(row[1].paragraphs[0], fact)
 
-    filename = f"{_slugify(ctx['title'])}-{date.today():%Y%m%d}.docx"
-    doc.save(OUTPUT_DIR / filename)
-    return filename
+    doc.save(path)
