@@ -1,0 +1,7 @@
+# Test and lint tools. requirements-dev.txt is compiled from this file:
+#   uv pip compile requirements-dev.in -o requirements-dev.txt --universal --python-version 3.12
+-r requirements.txt
+httpx
+pip-audit
+pytest
+ruff

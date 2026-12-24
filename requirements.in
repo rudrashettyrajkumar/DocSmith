@@ -1,0 +1,12 @@
+# Direct dependencies. requirements.txt is compiled from this file:
+#   uv pip compile requirements.in -o requirements.txt --universal --python-version 3.12
+fastapi
+uvicorn
+python-docx
+requests
+python-dotenv
+deepagents
+langchain-core
+langchain-openai
+langchain-anthropic
+langchain-groq
