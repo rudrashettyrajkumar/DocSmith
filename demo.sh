@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # API-level demo of the two required test inputs (the web UI at :8000 is nicer).
-# Usage: PROVIDER=groq MODEL=llama-3.3-70b-versatile API_KEY=gsk_... bash demo.sh
+# Usage: PROVIDER=groq MODEL=openai/gpt-oss-120b API_KEY=gsk_... bash demo.sh
 
 set -euo pipefail
 PROVIDER="${PROVIDER:-groq}"
-MODEL="${MODEL:-llama-3.3-70b-versatile}"
+MODEL="${MODEL:-openai/gpt-oss-120b}"
 : "${API_KEY:?Set API_KEY=<your key for $PROVIDER>}"
 BASE="http://localhost:8000"
 

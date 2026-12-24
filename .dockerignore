@@ -1,0 +1,8 @@
+*
+!app/
+!frontend/
+!requirements.txt
+**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+frontend/.env*

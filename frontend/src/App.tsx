@@ -4,6 +4,7 @@ import {
   createJob, downloadHref, fetchCatalog, fetchSample, followJob, newJob, sampleAt, wakeServer,
   type Catalog, type Job, type SampleRun, type Todo,
 } from "./api";
+import { readableDraft } from "./draft";
 import { forgetKeys, isRemembering, loadKeys, rememberKeys } from "./apiKeys";
 
 type ServerState = "checking" | "waking" | "ready" | "down";
@@ -31,19 +32,6 @@ const EXAMPLES = [
 
 const spring = { type: "spring", stiffness: 320, damping: 28 } as const;
 
-/** The raw stream includes the JSON envelope of the save_word_document tool
- * call (that's where the model writes the document) — strip it and undo the
- * common string escapes so the live pane reads like a document being typed. */
-function cleanDraft(raw: string): string {
-  return raw
-    .replace(/\{\s*"document_json"\s*:\s*"/g, "")
-    .replace(/"\s*\}\s*(\n\n|$)/g, "$1")
-    .replace(/\\n/g, "\n")
-    .replace(/\\t/g, "  ")
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, "\\");
-}
-
 /* ------------------------------------------------------ small widgets */
 
 function StatusIcon({ status }: { status: Todo["status"] }) {
@@ -70,7 +58,7 @@ function StatusIcon({ status }: { status: Todo["status"] }) {
   return <span className="flex h-5 w-5 items-center justify-center"><span className="h-4 w-4 rounded-full border border-white/25" /></span>;
 }
 
-function TodoList({ todos }: { todos: Todo[] }) {
+function TodoList({ todos, stopped }: { todos: Todo[]; stopped: boolean }) {
   return (
     <ul className="space-y-2.5">
       <AnimatePresence initial={false}>
@@ -83,7 +71,7 @@ function TodoList({ todos }: { todos: Todo[] }) {
             transition={{ ...spring, delay: i * 0.04 }}
             className="flex items-start gap-3"
           >
-            <StatusIcon status={t.status} />
+            <StatusIcon status={stopped && t.status === "in_progress" ? "pending" : t.status} />
             <span className={`text-sm leading-5 ${t.status === "completed" ? "text-white/40 line-through decoration-white/20" : t.status === "in_progress" ? "text-brass-300" : "text-white/70"}`}>
               {t.content}
             </span>
@@ -444,7 +432,7 @@ export default function App() {
               <div>
                 <p className="mb-2.5 font-mono text-[11px] uppercase tracking-[0.2em] text-white/40">Task plan{job.sample ? "" : " — written by the agent"}</p>
                 {job.todos.length > 0
-                  ? <TodoList todos={job.todos} />
+                  ? <TodoList todos={job.todos} stopped={job.status === "failed"} />
                   : <p className="text-sm text-white/40">{job.sample ? "Starting the sample…" : job.status === "queued" ? "Waiting for a free slot on the server…" : "Waiting for the agent to write its plan…"}</p>}
               </div>
 
@@ -460,7 +448,7 @@ export default function App() {
                   <div ref={draftRef}
                     className="scroll-slim min-h-[140px] flex-1 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.04] p-4">
                     <pre className="whitespace-pre-wrap font-sans text-[13px] leading-6 text-white/75">
-                      {cleanDraft(job.stream_text)}
+                      {job.sample ? job.stream_text : readableDraft(job.stream_text)}
                       {running && (
                         <motion.span animate={{ opacity: [1, 0, 1] }} transition={{ repeat: Infinity, duration: 0.9 }}
                           className="ml-0.5 inline-block h-3.5 w-[2px] translate-y-0.5 bg-brass-300" />

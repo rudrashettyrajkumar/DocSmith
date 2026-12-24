@@ -1,21 +1,27 @@
 # Docsmith — Autonomous Document Agent (v2, Deep Agents)
 
-A production-style autonomous AI agent built on **LangChain Deep Agents**: you describe
+An autonomous AI agent built on **LangChain Deep Agents**: you describe
 a document in natural language, the agent **writes its own task plan**, executes it,
 and delivers a polished **Microsoft Word (.docx)** file — through a polished animated
 web UI (React + Tailwind + Framer Motion).
 
 **Bring your own key, choose any model:**
 
-| Provider   | Type        | Example models                                        |
-|------------|-------------|-------------------------------------------------------|
-| Groq       | Free tier   | Llama 3.3 70B, Llama 3.1 8B, GPT-OSS 120B             |
-| OpenRouter | Free + paid | NVIDIA Nemotron 3 Super 120B / Ultra 550B (free), 300+ more |
-| OpenAI     | Paid        | gpt-4o-mini, gpt-4o, gpt-4.1, o4-mini                 |
-| Anthropic  | Paid        | Claude Sonnet 4.6, Claude Haiku 4.5, Claude Opus 4.8  |
+| Provider   | Type        | Models offered                                      |
+|------------|-------------|-----------------------------------------------------|
+| Groq       | Free tier   | GPT-OSS 120B (default), GPT-OSS 20B, Qwen3.8 27B    |
+| OpenRouter | Free + paid | live catalog, limited to models that can call tools |
+| OpenAI     | Paid        | GPT-6 Luna, GPT-6.2 Sol, GPT-6.3 Astra              |
+| Anthropic  | Paid        | Claude Sonnet 5.6, Claude Haiku 5.5, Claude Opus 5.6 |
 
-The OpenRouter catalog is fetched **live** from its public API and filterable to
-free models only — nothing is hard-coded.
+The list lives in `app/providers.py`, together with models that providers have shut down.
+Choosing one of those gives a clear message and a suggested replacement.
+
+**No key?** Choose **Watch a sample run**. It replays a prepared example, is labelled as
+such, and gives you a real Word file made by the same code. No AI model is involved.
+
+The OpenRouter catalog is fetched **live** from its public API and can be filtered to free
+models.
 
 ## Architecture
 
@@ -37,7 +43,18 @@ app/providers.py ── ChatOpenAI / ChatAnthropic / ChatGroq / ChatOpenAI(OpenR
 
 Key production behaviors:
 - **BYOK security** — the API key travels with one request, builds the model client,
-  and is never persisted or logged. Download endpoint blocks path traversal.
+  and is never persisted or logged by the server. The browser forgets it when the page
+  closes, unless you tick **Remember on this device**.
+- **Private documents** — job and file ids are random, a file can only be downloaded through
+  its own job, and jobs and files are deleted an hour after the run ends. There are no
+  accounts: anyone who has a job's full link can open it until then.
+- **Honest drafts** — the agent is told to use only facts from your request. Missing details
+  become highlighted `[placeholders]` and illustrative numbers are marked "(sample figure)".
+  A model can still get this wrong, so every document says it is an AI draft to be checked.
+- **Limits** — runs per visitor, parallel and queued runs, run time and request size are
+  capped (see [Settings](#settings)).
+- **Cold starts** — free hosting sleeps when idle. The page shows that the server is waking
+  up and connects by itself.
 - **Async jobs** — agent runs take 15–90s, so the API returns a `job_id` instantly
   and the UI polls; the server stays responsive.
 - **Live agent transparency** — the UI streams the agent's self-written TODO list
@@ -53,16 +70,24 @@ Key production behaviors:
 
 ## Run it
 
+Needs Python 3.12 and Node.js 22.
+
 ```bash
 # backend
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 # frontend (only needed once, or after UI changes)
-cd frontend && npm install && npm run build && cd ..
+cd frontend && npm ci && npm run build && cd ..
 
 # start
 uvicorn app.main:app --port 8000
+```
+
+Or with Docker (the server runs as a non-root user):
+
+```bash
+docker build -t docsmith . && docker run --rm -p 8000:8000 docsmith
 ```
 
 Open **http://localhost:8000** — pick a provider, paste your key, choose a model
@@ -83,7 +108,40 @@ curl -s http://localhost:8000/agent -H "Content-Type: application/json" -d '{
 
 curl -s http://localhost:8000/api/jobs/<job_id>          # todos, events, result
 curl -s "http://localhost:8000/api/models?free_only=true" # live model catalog
-curl -sO http://localhost:8000/download/<filename>.docx   # the document
+curl -sOJ "http://localhost:8000<download_url>"           # result.download_url of the job
+```
+
+## Settings
+
+All optional, set as environment variables on the server:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `RATE_LIMIT_RUNS` / `RATE_LIMIT_WINDOW_SECONDS` | 10 / 600 | new runs per visitor in that time |
+| `MAX_ACTIVE_JOBS_PER_IP` | 2 | unfinished runs per visitor |
+| `MAX_CONCURRENT_JOBS` / `MAX_QUEUED_JOBS` | 3 / 10 | runs at once, and waiting |
+| `MAX_JOB_SECONDS` | 600 | a run is stopped after this |
+| `JOB_TTL_SECONDS` | 3600 | when finished jobs and files are deleted |
+| `MAX_BODY_BYTES` | 65536 | largest request |
+| `ALLOWED_ORIGINS` | `*` | websites allowed to call the API, comma-separated |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` on Render, else none | header with the visitor's address; set it only behind a proxy that always overwrites it |
+
+The frontend needs `VITE_API_URL` at build time when it is hosted separately
+(`frontend/.env.example`).
+
+Jobs and limits are kept in memory, so run **one** server process. A restart ends running
+jobs and forgets finished ones.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest                                  # a scripted model, no network and no key
+ruff check app tests
+cd frontend && npm run lint && npm test
+
+python -m tests.fake_server             # the real app with the scripted model, for UI checks
+python -m app.sample                    # rebuild the sample after changing its text or docgen
 ```
 
 ## Project layout
@@ -95,6 +153,7 @@ curl -sO http://localhost:8000/download/<filename>.docx   # the document
 | `app/providers.py` | Provider registry + live OpenRouter catalog (cached)        |
 | `app/jobs.py`      | Background job execution + in-memory job store              |
 | `app/docgen.py`    | Word document rendering (python-docx)                       |
+| `app/limits.py`    | Visitor address, rate limit, request size                   |
+| `app/config.py`    | Settings and their defaults                                 |
+| `app/sample.py`    | The prepared sample run                                     |
 | `frontend/`        | React + TypeScript + Tailwind v4 + Framer Motion UI         |
-
-See **GUIDE.md** for the full interview guide (English + Hindi).

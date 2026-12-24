@@ -6,6 +6,8 @@ Any API key of 8+ characters works, and no provider is contacted during a run.
 Use the key "fail-ratelimit" to see the rate-limit recovery screen.
 """
 
+import os
+
 import uvicorn
 
 from app import jobs
@@ -26,4 +28,4 @@ def fake_chat_model(_provider: str, _model: str, api_key: str) -> FakeModel:
 
 if __name__ == "__main__":
     jobs.build_chat_model = fake_chat_model
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=int(os.getenv("PORT") or 8000))
