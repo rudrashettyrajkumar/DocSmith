@@ -7,3 +7,6 @@ frontend/dist/
 
 GUIDE.md
 VIDEO_SCRIPT.md
+*.tsbuildinfo
+.pytest_cache/
+.ruff_cache/
