@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from datetime import date
 
 import pytest
@@ -75,3 +77,10 @@ def test_chat_models_can_be_built(provider):
     chat_model = providers.build_chat_model(provider, model, "sk-test-secret-key")
     if provider in ("openai", "anthropic"):  # their current models reject a temperature
         assert chat_model.temperature is None
+
+
+def test_provider_packages_load_only_when_needed():
+    """They took most of the start-up time, which visitors feel on a cold start."""
+    code = "import sys, app.main; print([m for m in ('openai', 'anthropic', 'groq') if m in sys.modules])"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "[]"

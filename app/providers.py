@@ -19,10 +19,7 @@ import time
 from datetime import date
 
 import requests
-from langchain_anthropic import ChatAnthropic
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_groq import ChatGroq
-from langchain_openai import ChatOpenAI
 
 logger = logging.getLogger("agent.providers")
 
@@ -146,15 +143,27 @@ def build_chat_model(provider: str, model: str, api_key: str) -> BaseChatModel:
     failures (429/5xx) via the underlying SDKs. Groq gets more retries because
     its free tier allows few tokens per minute and says how long to wait.
     OpenAI and Anthropic get no temperature: their current models reject it.
+
+    The provider packages are imported here, not at the top: together they are
+    most of the app's start-up time, and a run needs only one of them.
     """
     common = {"max_retries": 2, "timeout": 120}
     if provider == "openai":
+        from langchain_openai import ChatOpenAI
+
         return ChatOpenAI(model=model, api_key=api_key, **common)
-    if provider == "anthropic":  # max_tokens also covers the model's thinking
+    if provider == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        # max_tokens also covers the model's thinking
         return ChatAnthropic(model=model, api_key=api_key, max_tokens=16000, **common)
     if provider == "groq":
+        from langchain_groq import ChatGroq
+
         return ChatGroq(model=model, api_key=api_key, temperature=0.3, **{**common, "max_retries": 5})
     if provider == "openrouter":
+        from langchain_openai import ChatOpenAI
+
         return ChatOpenAI(
             model=model,
             api_key=api_key,
