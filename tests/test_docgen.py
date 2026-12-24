@@ -20,6 +20,14 @@ def test_placeholders_and_sample_figures_are_highlighted(tmp_path):
     assert highlighted == ["[Client name]", "(sample figure)", "[Start date]"]
 
 
+def test_number_column_of_the_appendix_is_narrow(tmp_path):
+    path = tmp_path / "doc.docx"
+    docgen.build_docx(DOCUMENT, path)
+    for row in Document(path).tables[0].rows:
+        number, text = row.cells
+        assert number.width * 5 < text.width
+
+
 def test_every_document_says_it_is_an_ai_draft(tmp_path):
     path = tmp_path / "doc.docx"
     plain = {**DOCUMENT, "sections": [{"heading": "H", "paragraphs": ["See [1] and [2]."]}], "facts": []}
